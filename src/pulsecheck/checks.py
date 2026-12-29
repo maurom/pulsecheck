@@ -5,7 +5,7 @@ import time
 from urllib.parse import urlparse
 
 from .config import Site
-from .result import Result, limit  # noqa: F401  (re-exported)
+from .result import MAX_BODY_BYTES, Result, check_body, limit  # noqa: F401  (re-exported)
 
 
 def connect(host: str, port: int, timeout: float, ip_version: int | None = None) -> socket.socket:
@@ -26,6 +26,19 @@ def connect(host: str, port: int, timeout: float, ip_version: int | None = None)
     raise last or OSError(f"no IPv{ip_version} address for {host}")
 
 
+def _read_limited(r, limit_bytes: int = MAX_BODY_BYTES) -> str:
+    chunks, total = [], 0
+    for chunk in r.iter_bytes():
+        remaining = limit_bytes - total
+        if remaining <= 0:
+            break
+        if len(chunk) > remaining:
+            chunk = chunk[:remaining]
+        chunks.append(chunk)
+        total += len(chunk)
+    return b"".join(chunks).decode(r.encoding or "utf-8", errors="replace")
+
+
 def _http(s: Site) -> Result:
     import httpx  # lazy: the Cloudflare Worker uses fetch instead
 
@@ -34,6 +47,15 @@ def _http(s: Site) -> Result:
     if s.ip_version:  # binding the local side to 0.0.0.0 / :: makes httpx connect over that family only
         kw["transport"] = httpx.HTTPTransport(local_address="0.0.0.0" if s.ip_version == 4 else "::")
     with httpx.Client(follow_redirects=True, max_redirects=s.max_redirects, timeout=s.timeout, **kw) as c:
+        if s.body_contains or s.body_regex:
+            with c.stream(s.method, s.url, headers=s.headers, content=s.body) as r:
+                good = r.status_code in s.expected_status if s.expected_status else 200 <= r.status_code < 300
+                error = "" if good else f"unexpected status {r.status_code}"
+                if good:
+                    error = check_body(_read_limited(r), s)
+                    good = not error
+                ms = int((time.perf_counter() - t) * 1000)
+                return Result(good, ms, r.status_code, error)
         r = c.request(s.method, s.url, headers=s.headers, content=s.body)
     ms = int((time.perf_counter() - t) * 1000)
     good = r.status_code in s.expected_status if s.expected_status else 200 <= r.status_code < 300

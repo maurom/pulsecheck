@@ -130,3 +130,22 @@ def test_init_creates_files_and_cron(tmp_path, monkeypatch):
     cfg.write_text("keep me")
     setup.init(download=False, cron=False, say=lambda *_: None)
     assert cfg.read_text() == "keep me"  # an existing config is never overwritten without --force
+
+
+def test_body_config_validation():
+    import pytest
+
+    from pulsecheck import config
+
+    s1 = config.build(config.Site, {"name": "a", "url": "http://x", "body_contains": "ok", "body_regex": r"v\d+"})
+    assert s1.body_contains == ["ok"] and s1.body_regex == [r"v\d+"]
+    s2 = config.build(config.Site, {"name": "a", "url": "http://x", "body_contains": ["a", "b"], "body_regex": None})
+    assert s2.body_contains == ["a", "b"] and s2.body_regex == []
+    # allowed on non-http sites just like other http-only options (so defaults: works cleanly)
+    assert config.build(config.Site, {"name": "t", "type": "tcp", "host": "h", "port": 1, "body_contains": "ok"}).type == "tcp"
+    with pytest.raises(ValueError, match="body_contains entries must not be empty"):
+        config.build(config.Site, {"name": "a", "url": "http://x", "body_contains": ""})
+    with pytest.raises(ValueError, match="body_regex entries must not be empty"):
+        config.build(config.Site, {"name": "a", "url": "http://x", "body_regex": ["ok", ""]})
+    with pytest.raises(ValueError, match="invalid body_regex"):
+        config.build(config.Site, {"name": "a", "url": "http://x", "body_regex": "["})

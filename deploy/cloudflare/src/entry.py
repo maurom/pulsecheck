@@ -12,7 +12,7 @@ from pyodide.ffi import to_js
 from workers import Response, WorkerEntrypoint
 
 from pulsecheck import config, engine, httpnotify
-from pulsecheck.result import Result, limit
+from pulsecheck.result import MAX_BODY_BYTES, Result, check_body, limit
 from pulsecheck.state import BlobStore
 
 KEY = "pulsecheck"
@@ -23,6 +23,33 @@ def js(obj):
     return to_js(obj, dict_converter=Object.fromEntries)
 
 
+async def _read_limited(r, limit_bytes: int = MAX_BODY_BYTES) -> str:
+    body = getattr(r, "body", None)
+    if body is not None and hasattr(body, "getReader"):
+        reader = body.getReader()
+        chunks, total = [], 0
+        try:
+            while total < limit_bytes:
+                res = await reader.read()
+                if res.done:
+                    break
+                val = res.value
+                raw = bytes(val.to_py() if hasattr(val, "to_py") else val)
+                remaining = limit_bytes - total
+                if len(raw) > remaining:
+                    raw = raw[:remaining]
+                chunks.append(raw)
+                total += len(raw)
+        finally:
+            if hasattr(reader, "cancel"):
+                try:
+                    await reader.cancel()
+                except Exception:
+                    pass
+        return b"".join(chunks).decode("utf-8", errors="replace")
+    return (await r.text())[:limit_bytes]
+
+
 async def http_check(s):
     init = {"method": s.method, "headers": s.headers, "redirect": "follow", "signal": AbortSignal.timeout(s.timeout * 1000)}
     if s.body is not None and s.method not in ("GET", "HEAD"):
@@ -30,11 +57,15 @@ async def http_check(s):
     t = time.perf_counter()
     try:
         r = await fetch(s.url, js(init))
+        good = r.status in s.expected_status if s.expected_status else 200 <= r.status < 300
+        error = "" if good else f"unexpected status {r.status}"
+        if good and (s.body_contains or s.body_regex):
+            error = check_body(await _read_limited(r), s)
+            good = not error
     except Exception as e:
         return Result(False, 0, error=f"{type(e).__name__}: {e}")
     ms = int((time.perf_counter() - t) * 1000)
-    good = r.status in s.expected_status if s.expected_status else 200 <= r.status < 300
-    return limit(Result(good, ms, r.status, "" if good else f"unexpected status {r.status}"), s)
+    return limit(Result(good, ms, r.status, error), s)
 
 
 async def post(url, headers, body):

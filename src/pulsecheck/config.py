@@ -22,6 +22,15 @@ FIELDS = {"site", "event", "error", "ms", "minutes", "status", "tags", "days"}
 DAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
 
 
+def _str_list(v, name: str, field_name: str) -> list[str]:
+    if v is None:
+        return []
+    items = [v] if isinstance(v, str) else list(v)
+    if any(not x for x in items):
+        raise ValueError(f"{name}: {field_name} entries must not be empty")
+    return items
+
+
 def _check_messages(m: dict[str, str]) -> None:
     for key, text in m.items():
         if key not in MESSAGES:
@@ -53,6 +62,8 @@ class Site:
     headers: dict[str, str] = field(default_factory=dict)
     body: str | None = None
     expected_status: list[int] = field(default_factory=list)  # empty = any 2xx
+    body_contains: list[str] | str | None = field(default_factory=list)  # string or list; all must appear (case-sensitive)
+    body_regex: list[str] | str | None = field(default_factory=list)  # regex or list; all must match (case-sensitive)
     max_redirects: int = 5
     max_response_ms: int | None = None  # slower than this = down
     slow_ms: int | None = None  # slower than this = degraded
@@ -68,6 +79,13 @@ class Site:
 
     def __post_init__(self):
         _check_messages(self.messages)
+        self.body_contains = _str_list(self.body_contains, self.name, "body_contains")
+        self.body_regex = _str_list(self.body_regex, self.name, "body_regex")
+        for pattern in self.body_regex:
+            try:
+                re.compile(pattern)
+            except re.error as e:
+                raise ValueError(f"{self.name}: invalid body_regex {pattern!r}: {e}") from None
         if self.ip_version not in (None, 4, 6):
             raise ValueError(f"{self.name}: ip_version must be 4 or 6")
         if self.type not in ("http", "tcp", "ping"):
@@ -134,8 +152,17 @@ class Config:
 
 def _coerce(tp, v, where):
     origin, args = typing.get_origin(tp), typing.get_args(tp)
-    if origin in (typing.Union, types.UnionType):  # X | None
-        return None if v is None else _coerce(next(a for a in args if a is not type(None)), v, where)
+    if origin in (typing.Union, types.UnionType):  # X | None or list[str] | str | None
+        if v is None:
+            if type(None) in args:
+                return None
+            raise ValueError(f"{where}: expected a value, got None")
+        non_none = [a for a in args if a is not type(None)]
+        if len(non_none) == 1:
+            return _coerce(non_none[0], v, where)
+        if isinstance(v, list) and any(typing.get_origin(a) is list for a in non_none):
+            return _coerce(next(a for a in non_none if typing.get_origin(a) is list), v, where)
+        return _coerce(str if str in non_none else non_none[0], v, where)
     if origin is list:
         if not isinstance(v, list):
             raise ValueError(f"{where}: expected a list")

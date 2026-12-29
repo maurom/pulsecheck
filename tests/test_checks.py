@@ -10,6 +10,25 @@ from pulsecheck.config import Site
 
 
 class H(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/body":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(b"status: OK healthy v123")
+        elif self.path == "/big":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(b"a" * (1024 * 1024) + b"NEEDLE")
+        elif self.path == "/fail":
+            self.send_response(503)
+            self.end_headers()
+            self.wfile.write(b"OK healthy")
+        else:
+            self.send_response(404)
+            self.end_headers()
+
     def do_POST(self):
         if self.path == "/slow":
             time.sleep(0.2)
@@ -46,6 +65,36 @@ def test_max_response_ms(server):
     r = run_check(post(server + "slow", max_response_ms=50))
     assert not r.ok and "max" in r.error
     assert run_check(post(server + "slow", max_response_ms=5000)).ok
+
+
+def test_body_contains_and_regex(server):
+    # single string and list (all must match, case-sensitive)
+    assert run_check(Site(name="b", url=server + "body", body_contains="OK")).ok
+    assert run_check(Site(name="b", url=server + "body", body_contains=["OK", "healthy"])).ok
+    r = run_check(Site(name="b", url=server + "body", body_contains="ok"))
+    assert not r.ok and r.status == 200 and r.error == "response body missing 'ok'"
+    r = run_check(Site(name="b", url=server + "body", body_contains=["OK", "missing"]))
+    assert not r.ok and r.status == 200 and "missing" in r.error
+
+    # long expected string is truncated in error message
+    long_needle = "x" * 80
+    r = run_check(Site(name="b", url=server + "body", body_contains=long_needle))
+    assert not r.ok and "..." in r.error and len(r.error) < 80
+
+    # regex option (single and list, case-sensitive)
+    assert run_check(Site(name="b", url=server + "body", body_regex=r"v\d+")).ok
+    assert run_check(Site(name="b", url=server + "body", body_regex=[r"status:\s+OK", r"v\d+$"])).ok
+    r = run_check(Site(name="b", url=server + "body", body_regex=r"status:\s+ok"))
+    assert not r.ok and r.status == 200 and "did not match" in r.error
+
+    # combined status + body: status failure wins even if body matches
+    r = run_check(Site(name="b", url=server + "fail", body_contains="OK"))
+    assert not r.ok and r.status == 503 and r.error == "unexpected status 503"
+
+    # only the first 1 MiB is inspected
+    assert run_check(Site(name="b", url=server + "big", body_contains="a")).ok
+    r = run_check(Site(name="b", url=server + "big", body_contains="NEEDLE"))
+    assert not r.ok and r.status == 200 and "NEEDLE" in r.error
 
 
 @pytest.mark.skipif(not shutil.which("ping"), reason="no ping binary")

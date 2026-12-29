@@ -144,3 +144,45 @@ def test_generated_bundle_is_self_contained(tmp_path, monkeypatch):
     asyncio.run(w.scheduled(None, None, None))
     assert "https://bad.example.com" in calls and "https://hooks.example.com/x" in calls
     assert json.loads(kv["pulsecheck"])["sites"]["web"][0] == "down"
+
+
+def test_worker_body_contains_and_regex(tmp_path):
+    from pulsecheck import config
+
+    async def text_resp():
+        return "status: OK"
+
+    async def fetch_text(url, init=None):
+        return types.SimpleNamespace(status=200, text=text_resp)
+
+    entry = load_entry(tmp_path, fetch_text)
+    ok_site = config.Site(name="w", url="https://ok.example.com", body_contains="OK", body_regex=r"status:\s+OK")
+    assert asyncio.run(entry.http_check(ok_site)).ok
+
+    bad_site = config.Site(name="w", url="https://ok.example.com", body_contains="missing")
+    r = asyncio.run(entry.http_check(bad_site))
+    assert not r.ok and r.status == 200 and r.error == "response body missing 'missing'"
+
+    # streaming ReadableStream path stops after MAX_BODY_BYTES and cancels reader
+    class Reader:
+        def __init__(self):
+            self.reads = 0
+            self.cancelled = False
+
+        async def read(self):
+            self.reads += 1
+            if self.reads == 1:
+                return types.SimpleNamespace(done=False, value=b"a" * entry.MAX_BODY_BYTES)
+            return types.SimpleNamespace(done=False, value=b"NEEDLE")
+
+        async def cancel(self):
+            self.cancelled = True
+
+    reader = Reader()
+
+    async def fetch_stream(url, init=None):
+        return types.SimpleNamespace(status=200, body=types.SimpleNamespace(getReader=lambda: reader))
+
+    entry_stream = load_entry(tmp_path, fetch_stream)
+    r = asyncio.run(entry_stream.http_check(config.Site(name="w", url="https://ok.example.com", body_contains="NEEDLE")))
+    assert not r.ok and r.status == 200 and reader.reads == 1 and reader.cancelled
