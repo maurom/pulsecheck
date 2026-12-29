@@ -21,6 +21,15 @@ def command(bin_: str, image: str) -> list[str]:
     return ["shoutrrr" if bin_ == "auto" else bin_]
 
 
+def is_available(cmd: list[str]) -> bool:
+    """True when the resolved shoutrrr command can run (working docker or an executable on PATH / path)."""
+    if not cmd:
+        return False
+    if cmd[0] == "docker":
+        return _docker_ok()
+    return bool(shutil.which(cmd[0]))
+
+
 def send_one(cmd: list[str], url: str, message: str) -> tuple[bool, str]:
     """Send one alert with shoutrrr. Returns (ok, detail); never raises."""
     try:

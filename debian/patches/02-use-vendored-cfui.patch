@@ -1,0 +1,28 @@
+Description: Import vendored cfuicli from pulsecheck._vendor.cfui
+ cfuicli is not packaged in Debian Trixie; debian/rules vendors it under
+ src/pulsecheck/_vendor/cfui during the build.
+Author: Mauro A. Meloni <4116625+maurom@users.noreply.github.com>
+Forwarded: not-needed
+
+--- a/src/pulsecheck/cli.py
++++ b/src/pulsecheck/cli.py
+@@ -4,7 +4,7 @@
+ import urllib.error
+ import urllib.request
+ 
+-from cfui import App, Arg, Fail, ui
++from ._vendor.cfui import App, Arg, Fail, ui
+ 
+ from . import config, engine, httpnotify, notify, otel, setup
+ from .checks import run_check
+--- a/src/pulsecheck/setup.py
++++ b/src/pulsecheck/setup.py
+@@ -11,7 +11,7 @@
+ from pathlib import Path
+ from urllib.parse import urlparse
+ 
+-from cfui import ui
++from ._vendor.cfui import ui
+ 
+ PACKAGE = "pulsecheckcli"  # name on PyPI (the command and the import package are both "pulsecheck")
+ BEGIN = "# >>> pulsecheck (managed by `pulsecheck init`) >>>"

@@ -1,0 +1,27 @@
+#!/usr/bin/make -f
+export PYBUILD_NAME=pulsecheck
+
+%:
+	dh $@ --with python3 --buildsystem=pybuild
+
+override_dh_auto_configure:
+	mkdir -p src/pulsecheck/_vendor
+	touch src/pulsecheck/_vendor/__init__.py
+	cp -a debian/vendor/cfui src/pulsecheck/_vendor/cfui
+	dh_auto_configure
+
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	no_proxy=127.0.0.1,localhost,::1 NO_PROXY=127.0.0.1,localhost,::1 \
+		dh_auto_test -- --system=custom --test-args='PYTHONPATH={build_dir}:$(CURDIR) {interpreter} -m pytest -q $(CURDIR)/tests'
+endif
+
+override_dh_auto_clean:
+	rm -rf src/pulsecheck/_vendor deploy/cloudflare/.cloudflare
+	dh_auto_clean
+
+execute_before_dh_installtmpfiles:
+	dh_installsysusers
+
+override_dh_installsystemd:
+	dh_installsystemd --no-enable --no-start

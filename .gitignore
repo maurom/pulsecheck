@@ -2,3 +2,5 @@
 *.db
 __pycache__/
 .vercel/
+src/pulsecheck/_vendor/
+

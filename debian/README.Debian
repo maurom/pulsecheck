@@ -1,0 +1,48 @@
+pulsecheck for Debian
+---------------------
+
+This package installs the `pulsecheck` (and short alias `pck`) CLI, creates a
+`pulsecheck` system user, prepares `/etc/pulsecheck` and `/var/lib/pulsecheck`,
+and ships disabled `pulsecheck.service` and `pulsecheck.timer` systemd units.
+
+Systemd setup
+-------------
+
+1. Copy the example configuration and point `state_file` at `/var/lib/pulsecheck`:
+
+     sudo cp /usr/share/doc/pulsecheck/examples/example.yml /etc/pulsecheck/pulsecheck.yml
+     sudo chown root:pulsecheck /etc/pulsecheck/pulsecheck.yml
+     sudo chmod 0640 /etc/pulsecheck/pulsecheck.yml
+     # Edit pulsecheck.yml and set:
+     #   state_file: /var/lib/pulsecheck/pulsecheck.db
+
+2. Create `/etc/pulsecheck/.env` with any `${VAR}` secrets referenced by your YAML:
+
+     sudo install -m 0640 -o root -g pulsecheck /dev/null /etc/pulsecheck/.env
+     sudo editor /etc/pulsecheck/.env
+
+3. Validate and enable the timer:
+
+     sudo -u pulsecheck pulsecheck -c /etc/pulsecheck/pulsecheck.yml validate
+     sudo systemctl enable --now pulsecheck.timer
+
+Notifications (`shoutrrr` and HTTP fallback)
+--------------------------------------------
+
+`shoutrrr` (the `nicholas-fedor/shoutrrr` fork) is not packaged in Debian Trixie.
+
+- When run interactively as a user, `pulsecheck init` downloads the
+  checksum-verified `shoutrrr` binary into `~/.local/bin/shoutrrr` (or pulls
+  the Docker image when Docker is available).
+- For the system `pulsecheck.service` unit, place the `shoutrrr` binary in
+  `/usr/local/bin/shoutrrr` (or set `shoutrrr_bin:` in `pulsecheck.yml`).
+- If neither Docker nor a `shoutrrr` binary is available, pulsecheck falls back
+  to its built-in HTTPS sender for supported services (telegram, discord, slack,
+  ntfy, gotify, pushover, mattermost, rocketchat, googlechat, zulip, bark,
+  generic).
+
+Upgrading
+---------
+
+This installation is managed by apt/dpkg. Use `sudo apt update && sudo apt upgrade pulsecheck`
+rather than `pulsecheck update`.

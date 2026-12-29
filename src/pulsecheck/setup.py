@@ -27,11 +27,14 @@ def state_dir() -> Path:
     return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "pulsecheck"
 
 
+SYSTEM_CONFIG = Path("/etc/pulsecheck/pulsecheck.yml")
+
+
 def find_config(arg: str | None) -> Path:
-    """-c wins, then ./pulsecheck.yml, then ~/.config/pulsecheck/pulsecheck.yml."""
+    """-c wins, then ./pulsecheck.yml, then ~/.config/pulsecheck/pulsecheck.yml, then /etc/pulsecheck/pulsecheck.yml."""
     if arg:
         return Path(arg).expanduser()
-    for p in (Path("pulsecheck.yml"), config_dir() / "pulsecheck.yml"):
+    for p in (Path("pulsecheck.yml"), config_dir() / "pulsecheck.yml", SYSTEM_CONFIG):
         if p.exists():
             return p
     raise SystemExit("no config found. Run `pulsecheck init` to create ~/.config/pulsecheck/pulsecheck.yml, or pass -c FILE")
@@ -192,4 +195,6 @@ def upgrade_command() -> list[str]:
     repo = Path(__file__).resolve().parents[2]
     if (repo / ".git").exists():  # install.sh / git clone
         return ["sh", "-c", f"git -C {shlex.quote(str(repo))} pull --ff-only && uv sync --project {shlex.quote(str(repo))} --no-dev -q"]
+    if "/dist-packages/" in Path(__file__).resolve().as_posix():  # Debian / Ubuntu system package
+        return ["sh", "-c", "echo 'pulsecheck is managed by apt/dpkg; run: sudo apt update && sudo apt upgrade pulsecheck' >&2; exit 1"]
     return [sys.executable, "-m", "pip", "install", "--upgrade", PACKAGE]

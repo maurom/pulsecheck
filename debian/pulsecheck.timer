@@ -1,0 +1,12 @@
+[Unit]
+Description=Run pulsecheck uptime monitor every 5 minutes
+Documentation=https://github.com/arian24b/pulsecheck/wiki
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=5min
+RandomizedDelaySec=15s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

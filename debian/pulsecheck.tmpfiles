@@ -1,0 +1,3 @@
+# Type Path                Mode User       Group      Age Argument
+d      /etc/pulsecheck     0750 root       pulsecheck -   -
+d      /var/lib/pulsecheck 0750 pulsecheck pulsecheck -   -

@@ -1,0 +1,28 @@
+[Unit]
+Description=pulsecheck uptime monitor run
+Documentation=https://github.com/arian24b/pulsecheck/wiki
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/pulsecheck/pulsecheck.yml
+
+[Service]
+Type=oneshot
+User=pulsecheck
+Group=pulsecheck
+StateDirectory=pulsecheck
+StateDirectoryMode=0750
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=-/etc/pulsecheck/.env
+WorkingDirectory=/var/lib/pulsecheck
+ExecStart=/usr/bin/pulsecheck -c /etc/pulsecheck/pulsecheck.yml run
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+AmbientCapabilities=CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_RAW

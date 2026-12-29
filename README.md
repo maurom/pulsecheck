@@ -33,6 +33,15 @@ curl -fsSL https://raw.githubusercontent.com/arian24b/pulsecheck/main/install.sh
 ```
 It installs the PyPI package `pulsecheckcli` with `uv tool` and runs `pulsecheck init`. Then run `pulsecheck env`, `pulsecheck validate` and `pulsecheck test-notify`.
 
+### Or: build a Debian Trixie `.deb`
+```bash
+sudo apt install debhelper dh-python pybuild-plugin-pyproject python3-all python3-httpx python3-pytest python3-ruamel.yaml python3-setuptools dpkg-dev
+tar --exclude=.git --exclude=debian --exclude=.venv -czf ../pulsecheck_$(grep -m1 '^version' pyproject.toml | cut -d'"' -f2).orig.tar.gz .
+dpkg-buildpackage -us -uc
+sudo apt install ../pulsecheck_*.deb
+```
+See `debian/README.Debian` (installed to `/usr/share/doc/pulsecheck/README.Debian`) for systemd service/timer setup, `shoutrrr`, and the built-in HTTP notification fallback.
+
 ## How it works
 
 Each `pulsecheck run` loads the YAML, picks the sites whose `interval` has elapsed (`--force` checks all) and checks them concurrently (HTTP, TCP or ping). The result goes into a SQLite file (`state_file`, default `pulsecheck.db`). A site becomes `down` after `down_after` consecutive failures, and `degraded` when it answers slower than `slow_ms`. An alert is sent only when the state changes (plus optional reminders), by running `shoutrrr send` through its docker image or a local binary. Nothing stays running: schedule `run` with cron, GitHub Actions or GitLab CI.

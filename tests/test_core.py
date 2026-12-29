@@ -105,13 +105,26 @@ def test_dotenv_and_cron_block(tmp_path, monkeypatch):
     assert setup.mask("telegram://123:secret@telegram?chats=@x") == "telegram://***"
 
 
-def test_upgrade_command_and_step_helpers(monkeypatch):
+def test_upgrade_command_and_step_helpers(monkeypatch, tmp_path):
+    from pathlib import Path
+
     from pulsecheck import setup
 
     monkeypatch.setattr(setup.sys, "prefix", "/home/u/.local/share/uv/tools/pulsecheckcli")
     assert setup.upgrade_command() == ["uv", "tool", "upgrade", "pulsecheckcli"]
     monkeypatch.setattr(setup.sys, "prefix", "/home/u/.local/pipx/venvs/pulsecheckcli")
     assert setup.upgrade_command() == ["pipx", "upgrade", "pulsecheckcli"]
+
+    monkeypatch.setattr(setup.sys, "prefix", "/usr")
+    monkeypatch.setattr(setup, "__file__", "/usr/lib/python3/dist-packages/pulsecheck/setup.py")
+    assert "apt" in " ".join(setup.upgrade_command())
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+    sys_cfg = tmp_path / "etc-pulsecheck.yml"
+    sys_cfg.write_text("sites: []\n")
+    monkeypatch.setattr(setup, "SYSTEM_CONFIG", Path(sys_cfg))
+    assert setup.find_config(None) == sys_cfg
 
 
 def test_init_creates_files_and_cron(tmp_path, monkeypatch):

@@ -53,7 +53,7 @@ dev = [
 [tool.ruff]
 line-length = 140
 target-version = "py312"
-extend-exclude = ["deploy/cloudflare/.cloudflare"]
+extend-exclude = ["deploy/cloudflare/.cloudflare", "debian/vendor"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]

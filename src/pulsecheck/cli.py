@@ -6,7 +6,7 @@ import urllib.request
 
 from cfui import App, Arg, Fail, ui
 
-from . import config, engine, notify, otel, setup
+from . import config, engine, httpnotify, notify, otel, setup
 from .checks import run_check
 from .state import Store
 
@@ -29,12 +29,16 @@ async def post(url, headers, body):
 
 def run(cfg: config.Config, fail_on_down: bool = False, force: bool = False, tag: str | None = None) -> int:
     cmd = notify.command(cfg.shoutrrr_bin, cfg.shoutrrr_image)
+    use_shoutrrr = notify.is_available(cmd)
 
     async def check(s):
         return await asyncio.to_thread(run_check, s)
 
     async def send(urls, text):
-        await asyncio.to_thread(notify.send, cmd, urls, text)
+        if use_shoutrrr:
+            await asyncio.to_thread(notify.send, cmd, urls, text)
+        else:
+            await httpnotify.send(post, urls, text)
 
     down = asyncio.run(engine.run(cfg, Store(cfg.state_file), check, send, post=post, force=force, tag=tag))
     return 1 if fail_on_down and down else 0
@@ -88,26 +92,50 @@ def validate(cfg: config.Config, path, skip_verify: bool) -> int:
         ui.info(f"opentelemetry: {cfg.otel.endpoint}")
     if chans and not skip_verify:
         cmd = notify.command(cfg.shoutrrr_bin, cfg.shoutrrr_image)
-        for where, u in chans:
-            ok, detail = notify.verify(cmd, u)
-            if "No such file" in detail or "not found" in detail:
-                ui.warning("shoutrrr is not available here, alert urls were not verified (use --no-verify to silence)")
-                break
-            (ui.success if ok else ui.error)(f"{setup.mask(u)} ({where}){'' if ok else ': ' + detail}")
-            problems += not ok
+        if not notify.is_available(cmd):
+            ui.warning(
+                "shoutrrr is not available here, alert urls were not verified "
+                "(supported schemes fall back to built-in HTTP notifications; use --no-verify to silence)"
+            )
+        else:
+            for where, u in chans:
+                ok, detail = notify.verify(cmd, u)
+                if "No such file" in detail or "not found" in detail:
+                    ui.warning(
+                        "shoutrrr is not available here, alert urls were not verified "
+                        "(supported schemes fall back to built-in HTTP notifications; use --no-verify to silence)"
+                    )
+                    break
+                (ui.success if ok else ui.error)(f"{setup.mask(u)} ({where}){'' if ok else ': ' + detail}")
+                problems += not ok
     return 1 if problems else 0
+
+
+def _http_send_one(url: str, message: str) -> tuple[bool, str]:
+    """Send one alert via the built-in HTTP fallback. Returns (ok, detail); never raises."""
+    try:
+        for req in httpnotify.requests_for(url, message):
+            status = http_post(req["url"], req["headers"], req["body"])
+            if status >= 400:
+                return False, f"HTTP {status}"
+    except Exception as e:
+        return False, str(e)
+    return True, ""
 
 
 def test_notify(cfg: config.Config) -> int:
     cmd = notify.command(cfg.shoutrrr_bin, cfg.shoutrrr_image)
+    use_shoutrrr = notify.is_available(cmd)
     text = config.render(cfg, None, "test")
     bad = 0
     chans = channels(cfg)
     if not chans and not cfg.otel:
         ui.error("no alert urls configured")
         return 1
+    if chans and not use_shoutrrr:
+        ui.warning("shoutrrr is not available, using built-in HTTP fallback")
     for where, u in chans:
-        ok, detail = notify.send_one(cmd, u, text)
+        ok, detail = notify.send_one(cmd, u, text) if use_shoutrrr else _http_send_one(u, text)
         (ui.success if ok else ui.error)(f"{'sent' if ok else 'FAILED'} {setup.mask(u)} ({where}){'' if ok else ': ' + detail}")
         bad += not ok
     if cfg.otel:
@@ -135,7 +163,9 @@ def env_command(path, show_path: bool) -> int:
     return rc
 
 
-CONFIG = Arg("-c", "--config", help="config file (default: ./pulsecheck.yml, then ~/.config/pulsecheck/pulsecheck.yml)")
+CONFIG = Arg(
+    "-c", "--config", help="config file (default: ./pulsecheck.yml, ~/.config/pulsecheck/pulsecheck.yml, /etc/pulsecheck/pulsecheck.yml)"
+)
 TAG = Arg("--tag", help="only sites with this tag")
 
 app = App(

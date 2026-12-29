@@ -1,0 +1,7 @@
+Test-Command: pulsecheck --version && pck --version && TG_TOKEN=1:a TG_CHAT=@c API_TOKEN=t pulsecheck -c pulsecheck.example.yml validate --no-verify
+Depends: @
+Restrictions: superficial
+
+Test-Command: env PYTHONPATH=. pytest -q
+Depends: @, python3-pytest
+Restrictions: allow-stderr

@@ -1,0 +1,38 @@
+Source: pulsecheck
+Section: net
+Priority: optional
+Maintainer: Mauro A. Meloni <4116625+maurom@users.noreply.github.com>
+Build-Depends:
+ debhelper-compat (= 13),
+ dh-python,
+ pybuild-plugin-pyproject,
+ python3-all,
+ python3-httpx (>= 0.28.1),
+ python3-pytest <!nocheck>,
+ python3-ruamel.yaml,
+ python3-setuptools,
+Standards-Version: 4.7.2
+Homepage: https://github.com/arian24b/pulsecheck
+Vcs-Browser: https://github.com/arian24b/pulsecheck
+Vcs-Git: https://github.com/arian24b/pulsecheck.git
+Rules-Requires-Root: no
+
+Package: pulsecheck
+Architecture: all
+Depends:
+ ${misc:Depends},
+ ${python3:Depends},
+Recommends:
+ iputils-ping,
+Suggests:
+ cron,
+ docker.io,
+Description: self-hosted uptime monitor with shoutrrr alerts and OTLP export
+ pulsecheck checks HTTP(S) endpoints, TCP ports and hosts (ping) on a schedule,
+ tracks up/down/degraded state in SQLite, and sends alerts on state changes
+ via shoutrrr (or a built-in HTTPS fallback for common services when shoutrrr
+ is unavailable).
+ .
+ It also supports TLS certificate expiry warnings, response body checks,
+ maintenance windows, OpenTelemetry (OTLP/HTTP JSON) export, and includes
+ systemd service and timer units for scheduled checks.
