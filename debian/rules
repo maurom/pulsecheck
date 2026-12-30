@@ -20,6 +20,18 @@ override_dh_auto_clean:
 	rm -rf src/pulsecheck/_vendor deploy/cloudflare/.cloudflare
 	dh_auto_clean
 
+override_dh_auto_install:
+	dh_auto_install
+	install -d -m 0750 debian/pulsecheck/etc/pulsecheck
+	sed 's|^state_file:.*|state_file: /var/lib/pulsecheck/pulsecheck.db|' \
+		src/pulsecheck/example.yml > debian/pulsecheck/etc/pulsecheck/pulsecheck.example.yml
+	python3 -c 'import pathlib, re; text = "\n".join(l for l in pathlib.Path("src/pulsecheck/example.yml").read_text().splitlines() if not l.lstrip().startswith("#")); names = sorted(set(re.findall(r"\$$\{(\w+)\}", text))); pathlib.Path("debian/pulsecheck/etc/pulsecheck/env").write_text("# Secrets for pulsecheck, loaded automatically (variables already set in the environment win).\n# KEY=value, no spaces around =\n\n" + "\n".join(f"{n}=" for n in names) + "\n")'
+
+override_dh_fixperms:
+	dh_fixperms
+	chmod 0750 debian/pulsecheck/etc/pulsecheck
+	chmod 0640 debian/pulsecheck/etc/pulsecheck/pulsecheck.example.yml debian/pulsecheck/etc/pulsecheck/env
+
 execute_before_dh_installtmpfiles:
 	dh_installsysusers
 

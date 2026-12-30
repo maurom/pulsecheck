@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+
+#DEBHELPER#
+
+if [ "$1" = "configure" ]; then
+	for f in /etc/pulsecheck/pulsecheck.example.yml /etc/pulsecheck/env; do
+		if [ -f "$f" ] && ! dpkg-statoverride --list "$f" >/dev/null 2>&1; then
+			chown root:pulsecheck "$f"
+			chmod 0640 "$f"
+		fi
+	done
+fi

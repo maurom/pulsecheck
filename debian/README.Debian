@@ -2,29 +2,33 @@ pulsecheck for Debian
 ---------------------
 
 This package installs the `pulsecheck` (and short alias `pck`) CLI, creates a
-`pulsecheck` system user, prepares `/etc/pulsecheck` and `/var/lib/pulsecheck`,
-and ships disabled `pulsecheck.service` and `pulsecheck.timer` systemd units.
+`pulsecheck` system user, prepares `/etc/pulsecheck` (with
+`pulsecheck.example.yml` and `env`) and `/var/lib/pulsecheck`, and ships
+disabled `pulsecheck.service` and `pulsecheck.timer` systemd units.
 
 Systemd setup
 -------------
 
-1. Copy the example configuration and point `state_file` at `/var/lib/pulsecheck`:
+Run the following commands as root.
 
-     sudo cp /usr/share/doc/pulsecheck/examples/example.yml /etc/pulsecheck/pulsecheck.yml
-     sudo chown root:pulsecheck /etc/pulsecheck/pulsecheck.yml
-     sudo chmod 0640 /etc/pulsecheck/pulsecheck.yml
-     # Edit pulsecheck.yml and set:
-     #   state_file: /var/lib/pulsecheck/pulsecheck.db
+1. Copy the example configuration (which already sets
+   `state_file: /var/lib/pulsecheck/pulsecheck.db`):
 
-2. Create `/etc/pulsecheck/.env` with any `${VAR}` secrets referenced by your YAML:
+     cp -p /etc/pulsecheck/pulsecheck.example.yml /etc/pulsecheck/pulsecheck.yml
+     editor /etc/pulsecheck/pulsecheck.yml
 
-     sudo install -m 0640 -o root -g pulsecheck /dev/null /etc/pulsecheck/.env
-     sudo editor /etc/pulsecheck/.env
+   Ensure it remains readable only by root and the `pulsecheck` group
+   (`0640 root:pulsecheck`).
+
+2. Edit `/etc/pulsecheck/env` (installed with `0640 root:pulsecheck`) to add
+   any `${VAR}` secrets referenced by your YAML:
+
+     editor /etc/pulsecheck/env
 
 3. Validate and enable the timer:
 
-     sudo -u pulsecheck pulsecheck -c /etc/pulsecheck/pulsecheck.yml validate
-     sudo systemctl enable --now pulsecheck.timer
+     runuser -u pulsecheck -- pulsecheck -c /etc/pulsecheck/pulsecheck.yml validate
+     systemctl enable --now pulsecheck.timer
 
 Notifications (`shoutrrr` and HTTP fallback)
 --------------------------------------------
@@ -44,5 +48,5 @@ Notifications (`shoutrrr` and HTTP fallback)
 Upgrading
 ---------
 
-This installation is managed by apt/dpkg. Use `sudo apt update && sudo apt upgrade pulsecheck`
+This installation is managed by apt/dpkg. Use `apt update && apt upgrade pulsecheck`
 rather than `pulsecheck update`.

@@ -96,6 +96,12 @@ def test_dotenv_and_cron_block(tmp_path, monkeypatch):
     assert setup.load_dotenv(cfg) == ["PC_T1"] and os.environ["PC_T1"] == "hello"
     assert "PC_T2" not in os.environ and os.environ["PC_T3"] == "fromenv"  # empty placeholder skipped, real env wins
     monkeypatch.delenv("PC_T1")
+    # falls back to plain `env` (used under /etc/pulsecheck) when `.env` does not exist
+    (tmp_path / ".env").unlink()
+    (tmp_path / "env").write_text("PC_T4=plain\n")
+    monkeypatch.delenv("PC_T4", raising=False)
+    assert setup.load_dotenv(cfg) == ["PC_T4"] and os.environ["PC_T4"] == "plain"
+    monkeypatch.delenv("PC_T4")
     # the managed cron block is added once, replaced in place, and removable without touching other lines
     base = "MAILTO=me\n0 1 * * * backup\n"
     one = setup.with_block(base, "*/5 * * * * a")

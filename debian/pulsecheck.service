@@ -12,7 +12,7 @@ Group=pulsecheck
 StateDirectory=pulsecheck
 StateDirectoryMode=0750
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
-EnvironmentFile=-/etc/pulsecheck/.env
+EnvironmentFile=-/etc/pulsecheck/env
 WorkingDirectory=/var/lib/pulsecheck
 ExecStart=/usr/bin/pulsecheck -c /etc/pulsecheck/pulsecheck.yml run
 NoNewPrivileges=true

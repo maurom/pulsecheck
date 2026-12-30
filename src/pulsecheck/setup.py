@@ -55,8 +55,12 @@ def parse_dotenv(text: str) -> dict[str, str]:
 
 
 def load_dotenv(config_path: Path) -> list[str]:
-    """Load <config dir>/.env into os.environ. Variables that are already set win. Returns the names it added."""
-    f = config_path.resolve().parent / ".env"
+    """Load <config dir>/.env (or <config dir>/env) into os.environ. Variables that are already set win. Returns the names it added."""
+    parent = config_path.resolve().parent
+    f = parent / ".env"
+    if not f.is_file():
+        alt = parent / "env"
+        f = alt if alt.is_file() else f
     if not f.is_file():
         return []
     added = []
